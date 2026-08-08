@@ -1,26 +1,79 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Base — black/charcoal inversion of the Oura spec's cream/bone scale */
+  --bg: #0a0a0a;
+  --panel: #141414;
+  --panel-raised: #1c1c1c;
+  --panel-border: #2a2a2a;
+  --panel-border-hover: #3a3a3a;
+  --ink: #f5f3ee;
+  --muted: #9c9891;
+  --muted-dim: #63605a;
+
+  /* Sole chromatic structural accent (sage, from spec) */
+  --sage: #8a9678;
+
+  /* Data-series colors — one per metric, kept distinct from the sage accent */
+  --amber: #ffb648;
+  --indigo: #6b7cff;
+  --teal: #2fe6c4;
+  --coral: #ff6b5e;
+
+  --background: var(--bg);
+  --foreground: var(--ink);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-inter);
+  --font-serif: var(--font-fraunces);
 }
 
 body {
-  background: var(--background);
+  background: var(--bg);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, var(--font-sans), "SF Pro Text", sans-serif;
+  font-feature-settings: "tnum" 1;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--sage) 45%, transparent);
+  color: white;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-serif-display {
+  font-family: var(--font-serif), serif;
+  letter-spacing: -0.02em;
+}
+
+/* Depth via hairline border + surface-level contrast, never drop shadow */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  transition: border-color 0.2s ease;
+}
+
+.panel:hover {
+  border-color: var(--panel-border-hover);
+}
+
+.panel-raised {
+  background: var(--panel-raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
