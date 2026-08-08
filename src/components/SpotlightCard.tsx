@@ -3,6 +3,7 @@
 import { motion, useMotionValue, useSpring, useTransform, AnimatePresence } from "motion/react";
 import { useEffect, useState } from "react";
 import NumberFlow from "@number-flow/react";
+import { X } from "lucide-react";
 
 const START = -110;
 const SWEEP = 220;
@@ -137,13 +138,16 @@ export function SpotlightCard({
                   />
                 </div>
                 <div className="relative flex flex-col items-center px-8 pt-10 pb-8">
-                  <button
+                  <motion.button
                     onClick={() => setExpanded(false)}
-                    className="absolute top-0 right-0 text-sm text-white/50 hover:text-white"
+                    whileHover={{ scale: 1.08, background: "rgba(255,255,255,0.18)" }}
+                    whileTap={{ scale: 0.92 }}
+                    transition={{ type: "spring", stiffness: 500, damping: 25 }}
+                    className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/80 backdrop-blur-sm"
                     aria-label="Close"
                   >
-                    Close
-                  </button>
+                    <X size={16} strokeWidth={2.25} />
+                  </motion.button>
                   <div className="relative" style={{ width: 220, height: 220 }}>
                     <Arc value={value} size={220} />
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
