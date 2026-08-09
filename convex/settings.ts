@@ -1,6 +1,9 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
+const DEFAULT_BASE_URL = "https://api.openai.com/v1/chat/completions";
+const DEFAULT_MODEL = "gpt-4o-mini";
+
 export const get = query({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
@@ -10,7 +13,9 @@ export const get = query({
       .unique();
     return {
       aiInsightsEnabled: row?.aiInsightsEnabled ?? false,
-      hasApiKey: !!row?.openaiApiKey,
+      hasApiKey: !!row?.aiApiKey,
+      aiBaseUrl: row?.aiBaseUrl ?? DEFAULT_BASE_URL,
+      aiModel: row?.aiModel ?? DEFAULT_MODEL,
     };
   },
 });
@@ -26,7 +31,9 @@ export const getWithKey = query({
       .unique();
     return {
       aiInsightsEnabled: row?.aiInsightsEnabled ?? false,
-      openaiApiKey: row?.openaiApiKey,
+      aiApiKey: row?.aiApiKey,
+      aiBaseUrl: row?.aiBaseUrl ?? DEFAULT_BASE_URL,
+      aiModel: row?.aiModel ?? DEFAULT_MODEL,
     };
   },
 });
@@ -34,7 +41,9 @@ export const getWithKey = query({
 export const save = mutation({
   args: {
     userId: v.string(),
-    openaiApiKey: v.optional(v.string()),
+    aiApiKey: v.optional(v.string()),
+    aiBaseUrl: v.optional(v.string()),
+    aiModel: v.optional(v.string()),
     aiInsightsEnabled: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -43,7 +52,9 @@ export const save = mutation({
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .unique();
     const patch: Record<string, unknown> = { aiInsightsEnabled: args.aiInsightsEnabled };
-    if (args.openaiApiKey !== undefined) patch.openaiApiKey = args.openaiApiKey;
+    if (args.aiApiKey !== undefined) patch.aiApiKey = args.aiApiKey;
+    if (args.aiBaseUrl !== undefined) patch.aiBaseUrl = args.aiBaseUrl;
+    if (args.aiModel !== undefined) patch.aiModel = args.aiModel;
     if (existing) {
       await ctx.db.patch(existing._id, patch);
     } else {

@@ -1,12 +1,26 @@
 "use client";
 
-import { Heart, Wind, Footprints, Flame, Coffee, Briefcase, Timer } from "lucide-react";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import { Heart, Wind, Footprints, Flame, Coffee, Briefcase, Timer, Dumbbell, MoonStar, BedDouble } from "lucide-react";
 import { SpotlightCard } from "@/components/SpotlightCard";
 import { MetricRow } from "@/components/MetricRow";
-import { AIInsightCard } from "@/components/AIInsightCard";
+import { Section } from "@/components/ui/Section";
+import { InsightTile } from "@/components/ui/InsightTile";
+import { ChatWindow } from "@/components/chat/ChatWindow";
+import { BodyClockTimeline } from "@/components/BodyClockTimeline";
+import { HealthRadarCard } from "@/components/HealthRadarCard";
+import { IllnessSignalCard } from "@/components/IllnessSignalCard";
 import { computeRecommendations } from "@/lib/recommendations";
 import { baselineAverage, compareLine, stateWord } from "@/lib/insights";
-import { SleepHypnogram } from "@/components/charts/SleepHypnogram";
+import { computeBodyClock } from "@/lib/bodyClock";
+import { computeCutoffs } from "@/lib/cutoffs";
+import { computeHealthRadar } from "@/lib/healthRadar";
+import { computeIllnessSignal } from "@/lib/illnessSignal";
+import { computeSleepFragmentation } from "@/lib/sleepFragmentation";
+import { computeRecoveryIndex } from "@/lib/recoveryIndex";
+import { type SleepSession } from "@/components/charts/SleepHypnogram";
+import { SleepSessionTabs } from "@/components/charts/SleepSessionTabs";
 import { SeriesChart } from "@/components/charts/SeriesChart";
 import { StepsBar } from "@/components/charts/StepsBar";
 import { TrendChart } from "@/components/charts/TrendChart";
@@ -24,12 +38,14 @@ type Day = {
   sleepMinutes?: number;
   steps?: number;
   activeMinutes?: number;
+  respiratoryRate?: number;
+  skinTempDeviation?: number;
   hrvSeries?: Sample[];
   spo2Series?: Sample[];
+  heartRateSeries?: Sample[];
   sleepStages?: SleepStage[];
+  sleepSessions?: SleepSession[];
   stepsHourly?: HourlyCount[];
-  aiSummary?: string;
-  aiTip?: string;
 };
 
 export function DashboardView({
@@ -46,8 +62,17 @@ export function DashboardView({
   const rec = computeRecommendations(today);
   const priorDays = (history ?? []).filter((d) => d.date !== today.date);
 
+  const settings = useQuery(api.settings.get, userId ? { userId } : "skip");
+  const aiEnabled = !!settings?.aiInsightsEnabled;
+  const aiContext = {
+    readiness: rec.readiness,
+    sleepScore: today.sleepScore,
+    hrv: today.hrv,
+    restingHeartRate: today.restingHeartRate,
+    sleepMinutes: today.sleepMinutes,
+  };
+
   const hrvBaseline = baselineAverage(priorDays.map((d) => d.hrv));
-  const rhrBaseline = baselineAverage(priorDays.map((d) => d.restingHeartRate));
   const sleepBaseline = baselineAverage(priorDays.map((d) => d.sleepScore));
 
   const trendDays = (history ?? [today]).map((d) => ({
@@ -57,6 +82,37 @@ export function DashboardView({
     hrv: d.hrv,
     restingHeartRate: d.restingHeartRate,
   }));
+
+  const bodyClock = computeBodyClock(history ?? [today]);
+  const lowSleep = (today.sleepMinutes ?? 420) / 60 < 6.5;
+  const cutoffs = computeCutoffs(bodyClock, lowSleep);
+  const healthRadar = computeHealthRadar(today, priorDays);
+  const illnessSignal = computeIllnessSignal(today, history ?? [today]);
+  const sleepFragmentation = computeSleepFragmentation(today.sleepStages ?? []);
+  const recoveryIndex = computeRecoveryIndex(today.heartRateSeries ?? [], today.sleepStages ?? []);
+
+  const sleepSessions = today.sleepSessions?.length
+    ? today.sleepSessions
+    : today.sleepStages && today.sleepStages.length > 0
+      ? [{ label: "Sleep", stages: today.sleepStages, startTime: today.sleepStages[0].startTime, endTime: today.sleepStages[today.sleepStages.length - 1].endTime }]
+      : [];
+
+  const sleepExpandedContent = (
+    <div className="flex flex-col gap-4">
+      {sleepSessions.length > 0 && <SleepSessionTabs sessions={sleepSessions} />}
+      {(sleepFragmentation || recoveryIndex) && (
+        <div className="flex flex-col gap-1.5 border-t border-white/10 pt-3 text-xs text-white/70">
+          {sleepFragmentation && <p>{sleepFragmentation.description}</p>}
+          {recoveryIndex && (
+            <p>
+              Heart rate settled {recoveryIndex.settlingMinutes} min after lights out, reaching a low of{" "}
+              {recoveryIndex.nadirBpm} bpm — {recoveryIndex.recoveryIndexMinutes} min of recovery before waking.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -83,11 +139,7 @@ export function DashboardView({
           description={compareLine("sleep", today.sleepScore, sleepBaseline)}
           image="/atmos/sleep.webp"
           delay={0.1}
-          expandedContent={
-            today.sleepStages && today.sleepStages.length > 0 ? (
-              <SleepHypnogram stages={today.sleepStages} />
-            ) : undefined
-          }
+          expandedContent={sleepExpandedContent}
         />
         <SpotlightCard
           id="hrv"
@@ -99,16 +151,79 @@ export function DashboardView({
           delay={0.2}
           expandedContent={
             today.hrvSeries && today.hrvSeries.length > 0 ? (
-              <SeriesChart data={today.hrvSeries} color="#8a9678" unit="ms" />
+              <SeriesChart data={today.hrvSeries} color="var(--sage)" unit="ms" />
             ) : undefined
           }
         />
       </div>
 
+      {bodyClock && (
+        <Section title="Body Clock">
+          <BodyClockTimeline clock={bodyClock} />
+        </Section>
+      )}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <InsightTile icon={Coffee} title="Caffeine cutoff" value={rec.caffeineCutoff} />
-        <InsightTile icon={Briefcase} title="Recommended work" value={`${rec.recommendedWorkHours}h`} />
-        <InsightTile icon={Timer} title="Break every" value={`${rec.breakEveryMinutes} min`} />
+        <InsightTile
+          id="caffeine-cutoff"
+          icon={Coffee}
+          title="Caffeine cutoff"
+          value={cutoffs.caffeineCutoff}
+          formula="Bedtime − 8h (10h after a short night)"
+          userId={userId}
+          aiEnabled={aiEnabled}
+          aiContext={aiContext}
+        />
+        <InsightTile
+          id="workout-cutoff"
+          icon={Dumbbell}
+          title="Workout cutoff"
+          value={cutoffs.workoutCutoff}
+          formula="Bedtime − 3h"
+          userId={userId}
+          aiEnabled={aiEnabled}
+          aiContext={aiContext}
+        />
+        <InsightTile
+          id="wind-down"
+          icon={MoonStar}
+          title="Wind-down starts"
+          value={cutoffs.windDownStart}
+          formula="Bedtime − 90 min"
+          userId={userId}
+          aiEnabled={aiEnabled}
+          aiContext={aiContext}
+        />
+        <InsightTile
+          id="nap-cutoff"
+          icon={BedDouble}
+          title="Nap cutoff"
+          value={cutoffs.napCutoff}
+          formula="Wake time + 8h"
+          userId={userId}
+          aiEnabled={aiEnabled}
+          aiContext={aiContext}
+        />
+        <InsightTile
+          id="recommended-work"
+          icon={Briefcase}
+          title="Recommended work"
+          value={`${rec.recommendedWorkHours}h`}
+          formula="8h at readiness ≥75, 6h at ≥50, 4h below"
+          userId={userId}
+          aiEnabled={aiEnabled}
+          aiContext={aiContext}
+        />
+        <InsightTile
+          id="break-every"
+          icon={Timer}
+          title="Break every"
+          value={`${rec.breakEveryMinutes} min`}
+          formula="90 min at readiness ≥75, 60 min at ≥50, 40 min below"
+          userId={userId}
+          aiEnabled={aiEnabled}
+          aiContext={aiContext}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -118,7 +233,15 @@ export function DashboardView({
         <MetricRow icon={Flame} label="Active minutes" value={today.activeMinutes} unit=" min" min={0} max={120} color="var(--indigo)" />
       </div>
 
-      {userId && <AIInsightCard userId={userId} today={today} />}
+      <Section title="Health Radar">
+        <HealthRadarCard radar={healthRadar} />
+      </Section>
+
+      <Section title="Illness Signal">
+        <IllnessSignalCard signal={illnessSignal} />
+      </Section>
+
+      {userId && <ChatWindow userId={userId} />}
 
       <Section title="Trends">
         <TrendChart days={trendDays} />
@@ -126,7 +249,7 @@ export function DashboardView({
 
       {today.spo2Series && today.spo2Series.length > 0 && (
         <Section title="Blood oxygen">
-          <SeriesChart data={today.spo2Series} color="#2fe6c4" unit="%" domain={[85, 100]} />
+          <SeriesChart data={today.spo2Series} color="var(--teal)" unit="%" domain={[85, 100]} />
         </Section>
       )}
 
@@ -135,37 +258,6 @@ export function DashboardView({
           <StepsBar data={today.stepsHourly} />
         </Section>
       )}
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="panel rounded-lg p-6">
-      <p className="mb-4 text-sm font-medium text-[var(--ink)]">{title}</p>
-      {children}
-    </div>
-  );
-}
-
-function InsightTile({
-  icon: Icon,
-  title,
-  value,
-}: {
-  icon: React.ComponentType<{ size?: number; strokeWidth?: number; style?: React.CSSProperties }>;
-  title: string;
-  value: string;
-}) {
-  return (
-    <div className="panel flex items-center gap-3 rounded-lg p-4">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--sage)_18%,transparent)]">
-        <Icon size={16} strokeWidth={2} style={{ color: "var(--sage)" }} />
-      </div>
-      <div>
-        <p className="text-xs text-[var(--muted)]">{title}</p>
-        <p className="text-lg font-semibold text-[var(--ink)]">{value}</p>
-      </div>
     </div>
   );
 }

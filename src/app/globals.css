@@ -14,11 +14,13 @@
   /* Sole chromatic structural accent (sage, from spec) */
   --sage: #8a9678;
 
-  /* Data-series colors — one per metric, kept distinct from the sage accent */
-  --amber: #ffb648;
-  --indigo: #6b7cff;
-  --teal: #2fe6c4;
-  --coral: #ff6b5e;
+  /* Data-series colors — one per metric, kept distinct from the sage accent.
+     Muted/earthy instead of saturated — same family as sage rather than a
+     bright rainbow, closer to Oura's actual moody dark-mode palette. */
+  --amber: #c9a877;
+  --indigo: #8188a8;
+  --teal: #7fa896;
+  --coral: #bd8170;
 
   --background: var(--bg);
   --foreground: var(--ink);

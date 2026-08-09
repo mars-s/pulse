@@ -6,9 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.27",
+    "@ai-sdk/react": "^4.0.61",
     "@number-flow/react": "^0.6.2",
     "@visx/axis": "^4.0.0",
     "@visx/curve": "^4.0.0",
@@ -22,6 +25,7 @@
     "@visx/text": "^4.0.0",
     "@visx/threshold": "^4.0.0",
     "@visx/tooltip": "^4.0.0",
+    "ai": "^7.0.58",
     "convex": "^1.43.0",
     "lucide-react": "^1.30.0",
     "motion": "^12.43.0",
@@ -30,7 +34,8 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "recharts": "^3.10.1",
-    "victory": "^37.3.6"
+    "victory": "^37.3.6",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -40,6 +45,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.10"
   }
 }

@@ -6,12 +6,9 @@ import { AxisBottom } from "@visx/axis";
 import { ParentSize } from "@visx/responsive";
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from "motion/react";
 import { useEffect, useState } from "react";
+import { LAG_SPRING } from "@/lib/motion";
 
 type HourlyCount = { hour: number; count: number };
-
-// Trailing momentum for the tooltip — looser than the usual UI spring so it
-// visibly lags behind a fast cursor sweep instead of snapping.
-const LAG_SPRING = { stiffness: 220, damping: 24, mass: 0.6 };
 
 function Chart({ data, width, height }: { data: HourlyCount[]; width: number; height: number }) {
   const margin = { top: 10, right: 8, bottom: 24, left: 30 };
@@ -33,7 +30,7 @@ function Chart({ data, width, height }: { data: HourlyCount[]; width: number; he
   const tipX = useSpring(targetX, LAG_SPRING);
   const tipY = useSpring(targetY, LAG_SPRING);
   const tooltipLeft = useTransform(tipX, (v) => v + margin.left);
-  const tooltipTop = useTransform(tipY, (v) => v + margin.top - 36);
+  const tooltipTop = useTransform(tipY, (v) => Math.max(v + margin.top - 36, 0));
 
   useEffect(() => {
     if (hovered === null) return;
@@ -59,7 +56,7 @@ function Chart({ data, width, height }: { data: HourlyCount[]; width: number; he
                 x={barX}
                 width={barWidth}
                 rx={2}
-                fill="#ffb648"
+                fill="var(--amber)"
                 fillOpacity={0.35 + 0.65 * (d.count / max)}
                 initial={{ height: 0, y: innerHeight }}
                 animate={{ height: barHeight, y: innerHeight - barHeight, scaleY: isHovered ? 1.03 : 1 }}

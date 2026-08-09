@@ -25,9 +25,13 @@ export async function POST(req: Request) {
     sleepMinutes: snapshot.sleepMinutes,
     steps: snapshot.steps,
     activeMinutes: snapshot.activeMinutes,
+    respiratoryRate: snapshot.respiratoryRate,
+    skinTempDeviation: snapshot.skinTempDeviation,
     hrvSeries: snapshot.hrvSeries,
     spo2Series: snapshot.spo2Series,
+    heartRateSeries: snapshot.heartRateSeries,
     sleepStages: snapshot.sleepStages,
+    sleepSessions: snapshot.sleepSessions,
     stepsHourly: snapshot.stepsHourly,
   });
 

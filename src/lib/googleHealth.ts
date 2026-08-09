@@ -56,6 +56,15 @@ async function fetchHrv(accessToken: string, date: string) {
   );
 }
 
+async function fetchHeartRate(accessToken: string, date: string) {
+  const next = nextDay(date);
+  return list(
+    accessToken,
+    "heart-rate",
+    `heart_rate.sample_time.civil_time >= "${date}" AND heart_rate.sample_time.civil_time < "${next}"`
+  );
+}
+
 async function fetchSpo2(accessToken: string, date: string) {
   const next = nextDay(date);
   return list(
@@ -74,6 +83,24 @@ async function fetchSleep(accessToken: string, date: string) {
   );
 }
 
+async function fetchRespiratoryRate(accessToken: string, date: string) {
+  const next = nextDay(date);
+  return list(
+    accessToken,
+    "daily-respiratory-rate",
+    `daily_respiratory_rate.date >= "${date}" AND daily_respiratory_rate.date < "${next}"`
+  );
+}
+
+async function fetchSkinTemperature(accessToken: string, date: string) {
+  const next = nextDay(date);
+  return list(
+    accessToken,
+    "daily-sleep-temperature-derivations",
+    `daily_sleep_temperature_derivations.date >= "${date}" AND daily_sleep_temperature_derivations.date < "${next}"`
+  );
+}
+
 function nextDay(date: string): string {
   const [y, m, d] = date.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + 1));
@@ -83,6 +110,15 @@ function nextDay(date: string): string {
 export type Sample = { t: string; v: number };
 export type SleepStage = { type: string; startTime: string; endTime: string };
 export type HourlyCount = { hour: number; count: number };
+export type SleepSession = {
+  label: string;
+  stages: SleepStage[];
+  startTime: string;
+  endTime: string;
+  minutesAsleep?: number;
+  minutesInPeriod?: number;
+  sleepScore?: number;
+};
 
 export type DailyHealthSnapshot = {
   restingHeartRate?: number;
@@ -92,9 +128,13 @@ export type DailyHealthSnapshot = {
   sleepMinutes?: number;
   steps?: number;
   activeMinutes?: number;
+  respiratoryRate?: number;
+  skinTempDeviation?: number;
   hrvSeries: Sample[];
   spo2Series: Sample[];
+  heartRateSeries: Sample[];
   sleepStages: SleepStage[];
+  sleepSessions: SleepSession[];
   stepsHourly: HourlyCount[];
   raw: Record<string, unknown>;
 };
@@ -112,13 +152,16 @@ export async function fetchDailySnapshot(
   accessToken: string,
   date: string
 ): Promise<DailyHealthSnapshot> {
-  const [steps, activeMinutes, restingHr, hrv, spo2, sleep] = await Promise.all([
+  const [steps, activeMinutes, restingHr, hrv, spo2, sleep, heartRate, respiratoryRate, skinTemp] = await Promise.all([
     safe("steps", fetchSteps(accessToken, date)),
     safe("activeMinutes", fetchActiveMinutes(accessToken, date)),
     safe("restingHeartRate", fetchRestingHeartRate(accessToken, date)),
     safe("hrv", fetchHrv(accessToken, date)),
     safe("spo2", fetchSpo2(accessToken, date)),
     safe("sleep", fetchSleep(accessToken, date)),
+    safe("heartRate", fetchHeartRate(accessToken, date)),
+    safe("respiratoryRate", fetchRespiratoryRate(accessToken, date)),
+    safe("skinTemp", fetchSkinTemperature(accessToken, date)),
   ]);
 
   const stepsCount = (steps?.dataPoints ?? []).reduce(
@@ -156,16 +199,53 @@ export async function fetchDailySnapshot(
     ? spo2Values.reduce((a: number, b: number) => a + b, 0) / spo2Values.length
     : undefined;
 
-  const sleepSummary = sleep?.dataPoints?.[0]?.sleep?.summary;
-  const minutesAsleep = sleepSummary?.minutesAsleep !== undefined ? Number(sleepSummary.minutesAsleep) : undefined;
-  const minutesInSleepPeriod =
-    sleepSummary?.minutesInSleepPeriod !== undefined ? Number(sleepSummary.minutesInSleepPeriod) : undefined;
-  const sleepMinutes = minutesAsleep;
-  // Google doesn't return a sleep score directly; derive one from efficiency (time asleep / time in bed).
-  const sleepScore =
-    minutesAsleep !== undefined && minutesInSleepPeriod
-      ? Math.round((minutesAsleep / minutesInSleepPeriod) * 100)
-      : undefined;
+  // Google can return more than one sleep session for a civil day — a main
+  // overnight sleep plus any daytime naps. dataPoints[0] is not reliably the
+  // main session, so classify by duration instead: longest = "Sleep", the
+  // rest = "Nap" (numbered if there's more than one).
+  type RawSleepSession = {
+    interval?: { startTime?: string; endTime?: string };
+    stages?: { type?: string; startTime?: string; endTime?: string }[];
+    summary?: { minutesAsleep?: string | number; minutesInSleepPeriod?: string | number };
+  };
+  const rawSessions: RawSleepSession[] = (sleep?.dataPoints ?? [])
+    .map((p: { sleep?: RawSleepSession }) => p.sleep)
+    .filter((s: RawSleepSession | undefined): s is RawSleepSession => !!s?.interval?.startTime && !!s?.interval?.endTime);
+
+  const sessionsByDuration = rawSessions
+    .slice()
+    .sort(
+      (a, b) =>
+        new Date(b.interval!.endTime!).getTime() -
+        new Date(b.interval!.startTime!).getTime() -
+        (new Date(a.interval!.endTime!).getTime() - new Date(a.interval!.startTime!).getTime())
+    );
+
+  const napCount = Math.max(sessionsByDuration.length - 1, 0);
+  const sleepSessions: SleepSession[] = sessionsByDuration.map((s, i) => {
+    const stages: SleepStage[] = (s.stages ?? [])
+      .map((st) => ({ type: st.type, startTime: st.startTime, endTime: st.endTime }))
+      .filter((st): st is SleepStage => !!st.type && !!st.startTime && !!st.endTime);
+    const minutesAsleep = s.summary?.minutesAsleep !== undefined ? Number(s.summary.minutesAsleep) : undefined;
+    const minutesInPeriod =
+      s.summary?.minutesInSleepPeriod !== undefined ? Number(s.summary.minutesInSleepPeriod) : undefined;
+    const sessionScore =
+      minutesAsleep !== undefined && minutesInPeriod ? Math.round((minutesAsleep / minutesInPeriod) * 100) : undefined;
+    return {
+      label: i === 0 ? "Sleep" : napCount > 1 ? `Nap ${i}` : "Nap",
+      stages,
+      startTime: s.interval!.startTime!,
+      endTime: s.interval!.endTime!,
+      minutesAsleep,
+      minutesInPeriod,
+      sleepScore: sessionScore,
+    };
+  });
+
+  const mainSession = sleepSessions[0];
+  const sleepStagesFromMain = mainSession?.stages ?? [];
+  const sleepMinutes = mainSession?.minutesAsleep;
+  const sleepScore = mainSession?.sleepScore;
 
   const hrvSeries: Sample[] = (hrv?.dataPoints ?? [])
     .map((p: { heartRateVariability?: { sampleTime?: { physicalTime?: string }; rootMeanSquareOfSuccessiveDifferencesMilliseconds?: number } }) => ({
@@ -183,13 +263,30 @@ export async function fetchDailySnapshot(
     .filter((s: { t?: string; v?: number }): s is Sample => typeof s.t === "string" && typeof s.v === "number")
     .sort((a: Sample, b: Sample) => a.t.localeCompare(b.t));
 
-  const sleepStages: SleepStage[] = (sleep?.dataPoints?.[0]?.sleep?.stages ?? [])
-    .map((s: { type?: string; startTime?: string; endTime?: string }) => ({
-      type: s.type,
-      startTime: s.startTime,
-      endTime: s.endTime,
+  // ponytail: field name for the bpm value is unverified ("bpm" per docs,
+  // "beatsPerMinute" as a fallback matching daily-resting-heart-rate's
+  // naming) — check raw.heartRate after a live sync if this comes back empty.
+  const heartRateSeries: Sample[] = (heartRate?.dataPoints ?? [])
+    .map((p: { heartRate?: { sampleTime?: { physicalTime?: string }; bpm?: number; beatsPerMinute?: number } }) => ({
+      t: p.heartRate?.sampleTime?.physicalTime,
+      v: p.heartRate?.bpm ?? p.heartRate?.beatsPerMinute,
     }))
-    .filter((s: SleepStage) => s.type && s.startTime && s.endTime);
+    .filter((s: { t?: string; v?: number }): s is Sample => typeof s.t === "string" && typeof s.v === "number")
+    .sort((a: Sample, b: Sample) => a.t.localeCompare(b.t));
+
+  // ponytail: field names are unverified guesses (API is sparsely documented) —
+  // check raw.respiratoryRate / raw.skinTemp after a live sync if these come
+  // back empty and adjust the accessors below.
+  const respiratoryRateRaw =
+    respiratoryRate?.dataPoints?.[0]?.dailyRespiratoryRate?.breathsPerMinute ??
+    respiratoryRate?.dataPoints?.[0]?.dailyRespiratoryRate?.respiratoryRate;
+  const respiratoryRateAvg = respiratoryRateRaw !== undefined ? Number(respiratoryRateRaw) : undefined;
+
+  const skinTempRaw =
+    skinTemp?.dataPoints?.[0]?.dailySleepTemperatureDerivations?.nightlyRelative ??
+    skinTemp?.dataPoints?.[0]?.dailySleepTemperatureDerivations?.temperatureDeltaCelsius ??
+    skinTemp?.dataPoints?.[0]?.dailySleepTemperatureDerivations?.skinTemperatureDeviation;
+  const skinTempDeviation = skinTempRaw !== undefined ? Number(skinTempRaw) : undefined;
 
   const stepsByHour = new Map<number, number>();
   for (const p of steps?.dataPoints ?? []) {
@@ -211,10 +308,14 @@ export async function fetchDailySnapshot(
     sleepMinutes,
     steps: stepsCount,
     activeMinutes: activeMinutesSum,
+    respiratoryRate: respiratoryRateAvg,
+    skinTempDeviation,
     hrvSeries,
     spo2Series,
-    sleepStages,
+    heartRateSeries,
+    sleepStages: sleepStagesFromMain,
+    sleepSessions,
     stepsHourly,
-    raw: { steps, activeMinutes, restingHr, hrv, spo2, sleep },
+    raw: { steps, activeMinutes, restingHr, hrv, spo2, sleep, heartRate, respiratoryRate, skinTemp },
   };
 }

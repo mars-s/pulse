@@ -2,6 +2,7 @@
 
 import { motion, AnimatePresence, useMotionValue, useSpring } from "motion/react";
 import { useRef, useState } from "react";
+import { LAG_SPRING } from "@/lib/motion";
 
 type Stage = { type: string; startTime: string; endTime: string };
 
@@ -20,10 +21,6 @@ const STAGE_COLOR: Record<string, string> = {
   DEEP: "#5856d6",
 };
 
-// Trailing momentum for the scrub cursor/tooltip — looser than the usual UI
-// spring so it visibly lags behind a fast cursor sweep instead of snapping.
-const LAG_SPRING = { stiffness: 220, damping: 24, mass: 0.6 };
-
 function fmtTime(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
@@ -34,7 +31,7 @@ function fmtDuration(ms: number) {
   return `${Math.floor(mins / 60)}h ${mins % 60}m`;
 }
 
-export function SleepHypnogram({ stages }: { stages: Stage[] }) {
+export function SleepHypnogram({ stages, showLegend = true }: { stages: Stage[]; showLegend?: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const targetTooltipX = useMotionValue(0);
@@ -138,14 +135,26 @@ export function SleepHypnogram({ stages }: { stages: Stage[] }) {
         </AnimatePresence>
       </div>
 
-      <div className="flex gap-4 text-xs text-[var(--muted)]">
-        {STAGE_ORDER.map((s) => (
-          <div key={s} className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm" style={{ background: STAGE_COLOR[s] }} />
-            {STAGE_LABEL[s]}
-          </div>
-        ))}
-      </div>
+      {showLegend && (
+        <div className="flex gap-4 text-xs text-[var(--muted)]">
+          {STAGE_ORDER.map((s) => (
+            <div key={s} className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-sm" style={{ background: STAGE_COLOR[s] }} />
+              {STAGE_LABEL[s]}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
+
+export type SleepSession = {
+  label: string;
+  stages: Stage[];
+  startTime: string;
+  endTime: string;
+  minutesAsleep?: number;
+  minutesInPeriod?: number;
+  sleepScore?: number;
+};

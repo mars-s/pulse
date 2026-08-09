@@ -127,7 +127,7 @@ export function SpotlightCard({
             <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
               <motion.div
                 layoutId={`card-${id}`}
-                className="panel panel-large relative w-full max-w-lg overflow-hidden rounded-3xl"
+                className="panel panel-large relative w-full max-w-xl max-h-[88vh] overflow-hidden rounded-3xl"
               >
                 <div className="absolute inset-0">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -137,17 +137,18 @@ export function SpotlightCard({
                     style={{ background: "linear-gradient(180deg, rgba(10,10,10,0.3) 0%, rgba(10,10,10,0.75) 40%, rgba(10,10,10,0.98) 75%)" }}
                   />
                 </div>
-                <div className="relative flex flex-col items-center px-8 pt-10 pb-8">
-                  <motion.button
-                    onClick={() => setExpanded(false)}
-                    whileHover={{ scale: 1.08, background: "rgba(255,255,255,0.18)" }}
-                    whileTap={{ scale: 0.92 }}
-                    transition={{ type: "spring", stiffness: 500, damping: 25 }}
-                    className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/80 backdrop-blur-sm"
-                    aria-label="Close"
-                  >
-                    <X size={16} strokeWidth={2.25} />
-                  </motion.button>
+                <motion.button
+                  onClick={() => setExpanded(false)}
+                  initial={{ background: "rgba(255,255,255,0.1)" }}
+                  whileHover={{ scale: 1.08, background: "rgba(255,255,255,0.18)" }}
+                  whileTap={{ scale: 0.92 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 25 }}
+                  className="absolute top-4 right-4 z-10 flex h-8 w-8 items-center justify-center rounded-full text-white/80 backdrop-blur-sm"
+                  aria-label="Close"
+                >
+                  <X size={16} strokeWidth={2.25} />
+                </motion.button>
+                <div className="relative flex max-h-[88vh] flex-col items-center overflow-y-auto px-8 pt-10 pb-8">
                   <div className="relative" style={{ width: 220, height: 220 }}>
                     <Arc value={value} size={220} />
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
