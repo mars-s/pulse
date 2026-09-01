@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Convex codegen output — never lint generated files.
+    "convex/_generated/**",
   ]),
 ]);
 

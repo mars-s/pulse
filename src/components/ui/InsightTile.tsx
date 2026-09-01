@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "motion/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { AiSparkle } from "@/components/ui/AiSparkle";
 
@@ -34,8 +34,10 @@ export function InsightTile({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState(false);
 
-  useEffect(() => {
-    if (!expanded || !showAi || aiNote || aiLoading) return;
+  // AI note is fetched lazily from the expand click rather than an effect
+  // (at most once per mount; failures surface as an inline error message).
+  const fetchAiNote = () => {
+    if (!showAi || aiNote || aiLoading) return;
     setAiLoading(true);
     setAiError(false);
     fetch("/api/insight-note", {
@@ -50,14 +52,17 @@ export function InsightTile({
       .then((data) => setAiNote(data.note))
       .catch(() => setAiError(true))
       .finally(() => setAiLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expanded, showAi]);
+  };
 
   return (
     <>
       <motion.button
         layoutId={`tile-${id}`}
-        onClick={() => expandable && setExpanded(true)}
+        onClick={() => {
+          if (!expandable) return;
+          setExpanded(true);
+          fetchAiNote();
+        }}
         whileHover={expandable ? { scale: 1.015 } : undefined}
         whileTap={expandable ? { scale: 0.985 } : undefined}
         transition={{ type: "spring", stiffness: 400, damping: 28 }}

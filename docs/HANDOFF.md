@@ -241,6 +241,10 @@ Grep the codebase for `ponytail:` to find all of these inline; the notable ones:
   natural fit for unit tests here), but the pure-logic gap that mattered is closed.
 - ~~`LAG_SPRING` constant duplicated across chart files~~ — **resolved**, extracted to
   `src/lib/motion.ts`.
+- ~~Orphaned `AiNoteBlock.tsx`~~ — **removed** (leftover from the deleted static AI insight card,
+  it was the last `set-state-in-effect` lint error; `InsightTile` now fetches its AI note from the
+  expand click instead of an effect). Lint is fully green: `convex/_generated/**` is also ignored
+  in `eslint.config.mjs` so codegen output can't produce warnings.
 - ~~`Section`/`InsightTile` defined inline in `DashboardView.tsx`~~ — **resolved**, extracted to
   `src/components/ui/Section.tsx` / `InsightTile.tsx` so future card work can reuse them without
   digging through the dashboard file.
